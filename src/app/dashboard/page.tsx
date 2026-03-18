@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -9,8 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { 
-  Plus, Search, LogOut, Layout, ListTodo, 
-  CheckCircle2, Clock, Filter, Kanban
+  Plus, Search, LogOut, ListTodo, 
+  CheckCircle2, Clock, Kanban
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,19 +50,20 @@ export default function DashboardPage() {
   );
 
   const fetchTasks = useCallback(async () => {
+    if (!user) return;
     setIsTasksLoading(true);
     try {
       const queryParams = new URLSearchParams({ q: search });
       const res = await authorizedFetch(`/api/tasks?${queryParams.toString()}`);
       if (!res.ok) throw new Error('Failed to fetch tasks');
       const data = await res.json();
-      setTasks(data.tasks);
+      setTasks(data.tasks || []);
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
     } finally {
       setIsTasksLoading(false);
     }
-  }, [authorizedFetch, search, toast]);
+  }, [authorizedFetch, search, toast, user]);
 
   useEffect(() => {
     if (!loading && !user) router.push('/login');
@@ -88,7 +90,7 @@ export default function DashboardPage() {
       setTasks(prev => prev.map(t => t.id === id ? serverTask : t));
     } catch (error: any) {
       setTasks(originalTasks);
-      toast({ variant: 'destructive', title: 'Error', description: "Failed to update task. Please try again." });
+      toast({ variant: 'destructive', title: 'Error', description: "Failed to update task." });
     }
   };
 
@@ -143,7 +145,7 @@ export default function DashboardPage() {
       toast({ 
         variant: 'destructive', 
         title: 'Error', 
-        description: error.message || "Failed to save task. Database might be busy." 
+        description: error.message || "Failed to save task." 
       });
     }
   };

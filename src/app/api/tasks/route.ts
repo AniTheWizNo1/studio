@@ -13,16 +13,9 @@ export async function GET(req: Request) {
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get('status');
     const query = searchParams.get('q');
     
     const where: any = { userId: payload.userId };
-
-    if (status === 'completed') {
-      where.completed = true;
-    } else if (status === 'pending') {
-      where.completed = false;
-    }
 
     if (query) {
       where.OR = [
