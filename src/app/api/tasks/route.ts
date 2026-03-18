@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get('status'); // 'completed' | 'pending' | null
+    const status = searchParams.get('status');
     const query = searchParams.get('q');
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
@@ -21,12 +21,22 @@ export async function GET(req: Request) {
 
     const where: any = { userId: payload.userId };
 
-    if (status === 'completed') where.completed = true;
-    if (status === 'pending') where.completed = false;
+    // Explicitly handle status filtering
+    if (status === 'completed') {
+      where.completed = true;
+    } else if (status === 'pending') {
+      where.completed = false;
+    }
+
     if (query) {
-      where.OR = [
-        { title: { contains: query } },
-        { description: { contains: query } },
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            { title: { contains: query } },
+            { description: { contains: query } },
+          ],
+        }
       ];
     }
 
@@ -40,8 +50,14 @@ export async function GET(req: Request) {
       prisma.task.count({ where }),
     ]);
 
-    return NextResponse.json({ tasks, total, page, totalPages: Math.ceil(total / limit) });
+    return NextResponse.json({ 
+      tasks, 
+      total, 
+      page, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (error) {
+    console.error('Fetch tasks error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -63,11 +79,13 @@ export async function POST(req: Request) {
         title,
         description,
         userId: payload.userId,
+        completed: false, // Explicitly set to false on creation
       },
     });
 
     return NextResponse.json(task, { status: 201 });
   } catch (error) {
+    console.error('Create task error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
