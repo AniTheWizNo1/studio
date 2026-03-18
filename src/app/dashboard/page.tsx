@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -78,6 +77,10 @@ export default function DashboardPage() {
 
   const handleToggle = async (id: string) => {
     const originalTasks = [...tasks];
+    const taskToToggle = tasks.find(t => t.id === id);
+    if (!taskToToggle) return;
+
+    // Optimistic UI update
     const updatedTasks = tasks.map(t => 
       t.id === id ? { ...t, completed: !t.completed } : t
     );
@@ -87,10 +90,11 @@ export default function DashboardPage() {
       const res = await authorizedFetch(`/api/tasks/${id}/toggle`, { method: 'PATCH' });
       if (!res.ok) throw new Error('Toggle failed');
       const serverTask = await res.json();
+      // Sync with server response
       setTasks(prev => prev.map(t => t.id === id ? serverTask : t));
     } catch (error: any) {
       setTasks(originalTasks);
-      toast({ variant: 'destructive', title: 'Error', description: "Failed to update task." });
+      toast({ variant: 'destructive', title: 'Error', description: "Failed to update task status." });
     }
   };
 
@@ -113,11 +117,18 @@ export default function DashboardPage() {
     const tempId = isEditing ? editingTask.id : 'temp-' + Date.now();
     const originalTasks = [...tasks];
     
-    // Optimistic Update
+    // Optimistic UI Update
+    const optimisticTask = { 
+      id: tempId, 
+      ...data, 
+      completed: isEditing ? editingTask.completed : false, 
+      createdAt: isEditing ? editingTask.createdAt : new Date().toISOString() 
+    };
+
     if (isEditing) {
-      setTasks(tasks.map(t => t.id === editingTask.id ? { ...t, ...data } : t));
+      setTasks(tasks.map(t => t.id === editingTask.id ? optimisticTask : t));
     } else {
-      setTasks([{ id: tempId, ...data, completed: false, createdAt: new Date().toISOString() }, ...tasks]);
+      setTasks([optimisticTask, ...tasks]);
     }
     
     setIsDialogOpen(false);
@@ -138,7 +149,8 @@ export default function DashboardPage() {
       }
       
       const savedTask = await res.json();
-      setTasks(prev => prev.map(t => t.id === (isEditing ? editingTask.id : tempId) ? savedTask : t));
+      // Replace optimistic task with actual saved task from server
+      setTasks(prev => prev.map(t => t.id === tempId ? savedTask : t));
       toast({ title: isEditing ? 'Task updated' : 'Task created' });
     } catch (error: any) {
       setTasks(originalTasks);
@@ -154,6 +166,7 @@ export default function DashboardPage() {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
+    // This handles reordering within the SAME column
     setTasks((items) => {
       const oldIndex = items.findIndex((item) => item.id === active.id);
       const newIndex = items.findIndex((item) => item.id === over.id);
@@ -230,6 +243,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+            {/* Pending Column */}
             <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
               <div className="flex items-center justify-between mb-6 px-2">
                 <div className="flex items-center gap-2">
@@ -274,6 +288,7 @@ export default function DashboardPage() {
               </DndContext>
             </div>
 
+            {/* Completed Column */}
             <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
               <div className="flex items-center justify-between mb-6 px-2">
                 <div className="flex items-center gap-2">
