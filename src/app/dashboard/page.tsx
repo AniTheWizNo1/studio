@@ -1,23 +1,35 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { TaskCard } from '@/components/task-card';
+import { KanbanTask } from '@/components/kanban-task';
 import { TaskDialog } from '@/components/task-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Plus, Search, LogOut, Layout, Filter, ListTodo, CheckCircle, Clock } from 'lucide-react';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { 
+  Plus, Search, LogOut, Layout, ListTodo, 
+  CheckCircle2, Clock, Filter, Kanban
+} from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
+import { 
+  DndContext, 
+  closestCenter, 
+  KeyboardSensor, 
+  PointerSensor, 
+  useSensor, 
+  useSensors,
+  DragEndEvent
+} from '@dnd-kit/core';
+import { 
+  arrayMove, 
+  SortableContext, 
+  sortableKeyboardCoordinates, 
+  verticalListSortingStrategy 
+} from '@dnd-kit/sortable';
 
 export default function DashboardPage() {
   const { user, loading, logout, authorizedFetch } = useAuth();
@@ -27,17 +39,20 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<any[]>([]);
   const [isTasksLoading, setIsTasksLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<any>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const fetchTasks = useCallback(async () => {
     setIsTasksLoading(true);
     try {
-      const queryParams = new URLSearchParams({
-        q: search,
-        status: status === 'all' ? '' : status,
-      });
+      const queryParams = new URLSearchParams({ q: search });
       const res = await authorizedFetch(`/api/tasks?${queryParams.toString()}`);
       if (!res.ok) throw new Error('Failed to fetch tasks');
       const data = await res.json();
@@ -47,46 +62,64 @@ export default function DashboardPage() {
     } finally {
       setIsTasksLoading(false);
     }
-  }, [authorizedFetch, search, status, toast]);
+  }, [authorizedFetch, search, toast]);
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.push('/login');
-    }
+    if (!loading && !user) router.push('/login');
   }, [user, loading, router]);
 
   useEffect(() => {
     if (user) {
-      const timer = setTimeout(() => {
-        fetchTasks();
-      }, 300);
+      const timer = setTimeout(fetchTasks, 300);
       return () => clearTimeout(timer);
     }
   }, [user, fetchTasks]);
 
+  // Optimistic UI Handlers
   const handleToggle = async (id: string) => {
+    const originalTasks = [...tasks];
+    const updatedTasks = tasks.map(t => 
+      t.id === id ? { ...t, completed: !t.completed } : t
+    );
+    setTasks(updatedTasks);
+
     try {
       const res = await authorizedFetch(`/api/tasks/${id}/toggle`, { method: 'PATCH' });
       if (!res.ok) throw new Error('Toggle failed');
-      const updatedTask = await res.json();
-      setTasks(tasks.map(t => t.id === id ? updatedTask : t));
+      const serverTask = await res.json();
+      setTasks(prev => prev.map(t => t.id === id ? serverTask : t));
     } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+      setTasks(originalTasks);
+      toast({ variant: 'destructive', title: 'Error', description: "Failed to update task. Please try again." });
     }
   };
 
   const handleDelete = async (id: string) => {
+    const originalTasks = [...tasks];
+    setTasks(tasks.filter(t => t.id !== id));
+
     try {
       const res = await authorizedFetch(`/api/tasks/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Delete failed');
-      setTasks(tasks.filter(t => t.id !== id));
-      toast({ title: 'Task deleted', description: 'Your task has been removed.' });
+      toast({ title: 'Task deleted' });
     } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+      setTasks(originalTasks);
+      toast({ variant: 'destructive', title: 'Error', description: "Failed to delete task." });
     }
   };
 
   const handleSaveTask = async (data: { title: string; description: string }) => {
+    const tempId = editingTask ? editingTask.id : 'temp-' + Date.now();
+    const originalTasks = [...tasks];
+    
+    if (editingTask) {
+      setTasks(tasks.map(t => t.id === editingTask.id ? { ...t, ...data } : t));
+    } else {
+      setTasks([{ id: tempId, ...data, completed: false, createdAt: new Date().toISOString() }, ...tasks]);
+    }
+    
+    setIsDialogOpen(false);
+
     try {
       const url = editingTask ? `/api/tasks/${editingTask.id}` : '/api/tasks';
       const method = editingTask ? 'PATCH' : 'POST';
@@ -99,19 +132,29 @@ export default function DashboardPage() {
       if (!res.ok) throw new Error('Save failed');
       
       const savedTask = await res.json();
-      if (editingTask) {
-        setTasks(tasks.map(t => t.id === editingTask.id ? savedTask : t));
-        toast({ title: 'Task updated', description: 'Changes saved successfully.' });
-      } else {
-        setTasks([savedTask, ...tasks]);
-        toast({ title: 'Task created', description: 'New task added to your list.' });
-      }
-      setIsDialogOpen(false);
-      setEditingTask(null);
+      setTasks(prev => prev.map(t => t.id === (editingTask ? editingTask.id : tempId) ? savedTask : t));
+      toast({ title: editingTask ? 'Task updated' : 'Task created' });
     } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+      setTasks(originalTasks);
+      toast({ variant: 'destructive', title: 'Error', description: "Failed to save task." });
     }
   };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    setTasks((items) => {
+      const oldIndex = items.findIndex((item) => item.id === active.id);
+      const newIndex = items.findIndex((item) => item.id === over.id);
+      return arrayMove(items, oldIndex, newIndex);
+    });
+    
+    // In a real app, we would sync the new order to the backend here.
+  };
+
+  const pendingTasks = useMemo(() => tasks.filter(t => !t.completed), [tasks]);
+  const completedTasks = useMemo(() => tasks.filter(t => t.completed), [tasks]);
 
   if (loading || !user) {
     return (
@@ -122,19 +165,21 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-white border-b h-16 sticky top-0 z-30 flex items-center px-4 md:px-8 shadow-sm">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <header className="border-b bg-card h-16 sticky top-0 z-40 flex items-center px-4 md:px-8 shadow-sm transition-colors">
         <div className="flex items-center gap-2">
-          <div className="bg-primary p-1.5 rounded-lg">
-            <Layout className="h-5 w-5 text-white" />
+          <div className="bg-primary p-1.5 rounded-lg shadow-sm">
+            <Kanban className="h-5 w-5 text-primary-foreground" />
           </div>
-          <span className="font-bold text-lg text-primary hidden sm:inline-block">TaskFlow Pro</span>
+          <span className="font-bold text-lg tracking-tight hidden sm:inline-block">TaskFlow Pro</span>
         </div>
 
         <div className="ml-auto flex items-center gap-4">
-          <div className="hidden md:block text-right">
-            <p className="text-sm font-semibold">{user.name}</p>
-            <p className="text-xs text-muted-foreground">{user.email}</p>
+          <ThemeToggle />
+          <div className="h-8 w-[1px] bg-border mx-1 hidden sm:block" />
+          <div className="hidden md:flex flex-col items-end">
+            <p className="text-sm font-semibold leading-none mb-1">{user.name}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">{user.email}</p>
           </div>
           <Button variant="ghost" size="icon" onClick={logout} className="text-muted-foreground hover:text-destructive">
             <LogOut className="h-5 w-5" />
@@ -142,82 +187,119 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main className="flex-1 container mx-auto p-4 md:p-8 max-w-5xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+      <main className="flex-1 container mx-auto p-4 md:p-8 max-w-7xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">My Tasks</h1>
-            <p className="text-muted-foreground">Manage and track your productivity</p>
+            <h1 className="text-3xl font-bold tracking-tight mb-1">My Dashboard</h1>
+            <p className="text-muted-foreground">Manage your workflow with ease</p>
           </div>
-          <Button onClick={() => { setEditingTask(null); setIsDialogOpen(true); }} className="shadow-lg hover:shadow-primary/20">
-            <Plus className="mr-2 h-4 w-4" /> Add New Task
-          </Button>
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border p-4 mb-8 grid grid-cols-1 md:grid-cols-12 gap-4">
-          <div className="md:col-span-7 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search tasks..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-          <div className="md:col-span-5 flex gap-2">
-            <div className="flex-1">
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger className="w-full">
-                  <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4 text-muted-foreground" />
-                    <SelectValue placeholder="Status" />
-                  </div>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                </SelectContent>
-              </Select>
+          <div className="flex items-center gap-3">
+            <div className="relative w-full md:w-64 group">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
+              <Input
+                placeholder="Search tasks..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-10 bg-card border-none shadow-sm focus-visible:ring-1 focus-visible:ring-primary/20"
+              />
             </div>
+            <Button onClick={() => { setEditingTask(null); setIsDialogOpen(true); }} className="shadow-lg hover:shadow-primary/20 transition-all active:scale-95">
+              <Plus className="mr-2 h-4 w-4" /> New Task
+            </Button>
           </div>
         </div>
 
         {isTasksLoading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-24 w-full rounded-xl" />
-            ))}
-          </div>
-        ) : tasks.length > 0 ? (
-          <div className="grid gap-4">
-            {tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                onToggle={handleToggle}
-                onDelete={handleDelete}
-                onEdit={(t) => {
-                  setEditingTask(t);
-                  setIsDialogOpen(true);
-                }}
-              />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {[1, 2].map((col) => (
+              <div key={col} className="space-y-4">
+                <Skeleton className="h-8 w-32 mb-4" />
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-24 w-full rounded-xl" />
+                ))}
+              </div>
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-dashed text-center p-8">
-            <div className="bg-secondary p-4 rounded-full mb-4">
-              <ListTodo className="h-12 w-12 text-primary/40" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+            {/* Pending Column */}
+            <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
+              <div className="flex items-center justify-between mb-6 px-2">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 rounded-full bg-orange-400" />
+                  <h2 className="font-bold text-sm uppercase tracking-widest text-muted-foreground">Pending</h2>
+                  <span className="bg-card text-[10px] font-bold px-2 py-0.5 rounded-full border shadow-sm">
+                    {pendingTasks.length}
+                  </span>
+                </div>
+              </div>
+              
+              <DndContext 
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+              >
+                <SortableContext 
+                  items={pendingTasks.map(t => t.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-3">
+                    {pendingTasks.map((task) => (
+                      <KanbanTask
+                        key={task.id}
+                        task={task}
+                        onToggle={handleToggle}
+                        onDelete={handleDelete}
+                        onEdit={(t) => {
+                          setEditingTask(t);
+                          setIsDialogOpen(true);
+                        }}
+                      />
+                    ))}
+                    {pendingTasks.length === 0 && (
+                      <div className="text-center py-12 border-2 border-dashed rounded-xl border-muted-foreground/10">
+                        <ListTodo className="h-10 w-10 text-muted-foreground/20 mx-auto mb-2" />
+                        <p className="text-sm text-muted-foreground font-medium">No pending tasks</p>
+                      </div>
+                    )}
+                  </div>
+                </SortableContext>
+              </DndContext>
             </div>
-            <h3 className="text-xl font-semibold mb-2">No tasks found</h3>
-            <p className="text-muted-foreground max-w-xs mb-6">
-              {search || status !== 'all' 
-                ? "No tasks match your current filters. Try changing your search term."
-                : "You haven't created any tasks yet. Click the button above to get started!"
-              }
-            </p>
-            { (search || status !== 'all') && (
-              <Button variant="link" onClick={() => { setSearch(''); setStatus('all'); }}>Clear filters</Button>
-            )}
+
+            {/* Completed Column */}
+            <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
+              <div className="flex items-center justify-between mb-6 px-2">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 rounded-full bg-green-400" />
+                  <h2 className="font-bold text-sm uppercase tracking-widest text-muted-foreground">Completed</h2>
+                  <span className="bg-card text-[10px] font-bold px-2 py-0.5 rounded-full border shadow-sm">
+                    {completedTasks.length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {completedTasks.map((task) => (
+                  <KanbanTask
+                    key={task.id}
+                    task={task}
+                    onToggle={handleToggle}
+                    onDelete={handleDelete}
+                    onEdit={(t) => {
+                      setEditingTask(t);
+                      setIsDialogOpen(true);
+                    }}
+                  />
+                ))}
+                {completedTasks.length === 0 && (
+                  <div className="text-center py-12 border-2 border-dashed rounded-xl border-muted-foreground/10">
+                    <CheckCircle2 className="h-10 w-10 text-muted-foreground/20 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground font-medium">No completed tasks yet</p>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </main>
