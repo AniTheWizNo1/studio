@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -75,7 +74,6 @@ export default function DashboardPage() {
     }
   }, [user, fetchTasks]);
 
-  // Optimistic UI Handlers
   const handleToggle = async (id: string) => {
     const originalTasks = [...tasks];
     const updatedTasks = tasks.map(t => 
@@ -109,34 +107,44 @@ export default function DashboardPage() {
   };
 
   const handleSaveTask = async (data: { title: string; description: string; priority: string; category: string }) => {
-    const tempId = editingTask ? editingTask.id : 'temp-' + Date.now();
+    const isEditing = !!editingTask;
+    const tempId = isEditing ? editingTask.id : 'temp-' + Date.now();
     const originalTasks = [...tasks];
     
-    if (editingTask) {
+    // Optimistic Update
+    if (isEditing) {
       setTasks(tasks.map(t => t.id === editingTask.id ? { ...t, ...data } : t));
     } else {
       setTasks([{ id: tempId, ...data, completed: false, createdAt: new Date().toISOString() }, ...tasks]);
     }
     
     setIsDialogOpen(false);
+    setEditingTask(null);
 
     try {
-      const url = editingTask ? `/api/tasks/${editingTask.id}` : '/api/tasks';
-      const method = editingTask ? 'PATCH' : 'POST';
+      const url = isEditing ? `/api/tasks/${editingTask.id}` : '/api/tasks';
+      const method = isEditing ? 'PATCH' : 'POST';
       const res = await authorizedFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
 
-      if (!res.ok) throw new Error('Save failed');
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Save failed');
+      }
       
       const savedTask = await res.json();
-      setTasks(prev => prev.map(t => t.id === (editingTask ? editingTask.id : tempId) ? savedTask : t));
-      toast({ title: editingTask ? 'Task updated' : 'Task created' });
+      setTasks(prev => prev.map(t => t.id === (isEditing ? editingTask.id : tempId) ? savedTask : t));
+      toast({ title: isEditing ? 'Task updated' : 'Task created' });
     } catch (error: any) {
       setTasks(originalTasks);
-      toast({ variant: 'destructive', title: 'Error', description: "Failed to save task." });
+      toast({ 
+        variant: 'destructive', 
+        title: 'Error', 
+        description: error.message || "Failed to save task. Database might be busy." 
+      });
     }
   };
 
