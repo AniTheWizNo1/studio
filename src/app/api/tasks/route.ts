@@ -29,9 +29,9 @@ export async function GET(req: Request) {
     });
 
     return NextResponse.json({ tasks });
-  } catch (error) {
-    console.error('Fetch tasks error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  } catch (error: any) {
+    console.error('Fetch tasks error details:', error);
+    return NextResponse.json({ error: 'Internal server error: ' + error.message }, { status: 500 });
   }
 }
 
@@ -44,7 +44,9 @@ export async function POST(req: Request) {
     const payload = await verifyAccessToken(token);
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { title, description, priority, category } = await req.json();
+    const body = await req.json();
+    const { title, description, priority, category } = body;
+    
     if (!title) return NextResponse.json({ error: 'Title is required' }, { status: 400 });
 
     const task = await prisma.task.create({
@@ -59,8 +61,8 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(task, { status: 201 });
-  } catch (error) {
-    console.error('Create task error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  } catch (error: any) {
+    console.error('Create task error details:', error);
+    return NextResponse.json({ error: 'Internal server error: ' + error.message }, { status: 500 });
   }
 }

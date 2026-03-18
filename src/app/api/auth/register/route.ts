@@ -1,4 +1,3 @@
-
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, generateAccessToken, generateRefreshToken } from '@/lib/auth-utils';
@@ -29,7 +28,8 @@ export async function POST(req: Request) {
       accessToken,
       refreshToken,
     });
-  } catch (error) {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  } catch (error: any) {
+    console.error('Registration error details:', error);
+    return NextResponse.json({ error: 'Internal server error: ' + (error.message || 'Unknown error') }, { status: 500 });
   }
 }
