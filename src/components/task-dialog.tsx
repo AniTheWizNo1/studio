@@ -20,15 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { format } from "date-fns";
-import { CalendarIcon, Flag } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Flag, Tag } from "lucide-react";
 
 interface Task {
   id: string;
@@ -36,13 +28,13 @@ interface Task {
   description?: string;
   completed: boolean;
   priority?: string;
-  dueDate?: string | null;
+  category?: string;
 }
 
 interface TaskDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (data: { title: string; description: string; priority: string; dueDate: string | null }) => void;
+  onSave: (data: { title: string; description: string; priority: string; category: string }) => void;
   task?: Task | null;
 }
 
@@ -50,19 +42,19 @@ export function TaskDialog({ isOpen, onClose, onSave, task }: TaskDialogProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('MEDIUM');
-  const [date, setDate] = useState<Date | undefined>(undefined);
+  const [category, setCategory] = useState('PERSONAL');
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
       setDescription(task.description || '');
       setPriority(task.priority || 'MEDIUM');
-      setDate(task.dueDate ? new Date(task.dueDate) : undefined);
+      setCategory(task.category || 'PERSONAL');
     } else {
       setTitle('');
       setDescription('');
       setPriority('MEDIUM');
-      setDate(undefined);
+      setCategory('PERSONAL');
     }
   }, [task, isOpen]);
 
@@ -73,12 +65,12 @@ export function TaskDialog({ isOpen, onClose, onSave, task }: TaskDialogProps) {
       title, 
       description, 
       priority, 
-      dueDate: date ? date.toISOString() : null 
+      category 
     });
     setTitle('');
     setDescription('');
     setPriority('MEDIUM');
-    setDate(undefined);
+    setCategory('PERSONAL');
   };
 
   return (
@@ -131,29 +123,19 @@ export function TaskDialog({ isOpen, onClose, onSave, task }: TaskDialogProps) {
               </div>
 
               <div className="grid gap-2">
-                <Label>Due Date</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={"outline"}
-                      className={cn(
-                        "w-full justify-start text-left font-normal",
-                        !date && "text-muted-foreground"
-                      )}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {date ? format(date, "PPP") : <span>Pick a date</span>}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={date}
-                      onSelect={setDate}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
+                <Label>Category</Label>
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PERSONAL">Personal</SelectItem>
+                    <SelectItem value="WORK">Work</SelectItem>
+                    <SelectItem value="SHOPPING">Shopping</SelectItem>
+                    <SelectItem value="HEALTH">Health</SelectItem>
+                    <SelectItem value="URGENT">Urgent</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

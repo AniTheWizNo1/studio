@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Edit2, GripVertical, Calendar, Flag } from "lucide-react";
+import { Trash2, Edit2, GripVertical, Calendar, Flag, Tag } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,7 @@ interface Task {
   description?: string;
   completed: boolean;
   priority?: string;
-  dueDate?: string | null;
+  category?: string;
   createdAt: string;
 }
 
@@ -49,6 +49,16 @@ export function KanbanTask({ task, onToggle, onDelete, onEdit }: KanbanTaskProps
       case 'MEDIUM': return 'bg-orange-500/10 text-orange-600 border-orange-500/20 dark:text-orange-400';
       case 'LOW': return 'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400';
       default: return 'bg-muted text-muted-foreground';
+    }
+  };
+
+  const getCategoryColor = (category: string = 'PERSONAL') => {
+    switch (category) {
+      case 'URGENT': return 'bg-red-500/10 text-red-600 border-red-500/20';
+      case 'WORK': return 'bg-purple-500/10 text-purple-600 border-purple-500/20';
+      case 'HEALTH': return 'bg-green-500/10 text-green-600 border-green-500/20';
+      case 'SHOPPING': return 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20';
+      default: return 'bg-slate-500/10 text-slate-600 border-slate-500/20';
     }
   };
 
@@ -91,6 +101,12 @@ export function KanbanTask({ task, onToggle, onDelete, onEdit }: KanbanTaskProps
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
+              {task.category && (
+                <Badge variant="outline" className={cn("text-[10px] h-5 px-1.5 font-bold uppercase", getCategoryColor(task.category))}>
+                  <Tag className="h-2.5 w-2.5 mr-1" />
+                  {task.category}
+                </Badge>
+              )}
               {task.priority && (
                 <Badge variant="outline" className={cn("text-[10px] h-5 px-1.5 font-bold uppercase", getPriorityColor(task.priority))}>
                   <Flag className="h-2.5 w-2.5 mr-1" />
@@ -100,15 +116,7 @@ export function KanbanTask({ task, onToggle, onDelete, onEdit }: KanbanTaskProps
               
               <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-semibold">
                 <Calendar className="h-3 w-3" />
-                {task.dueDate ? (
-                  <span className={cn(
-                    new Date(task.dueDate) < new Date() && !task.completed ? "text-destructive" : ""
-                  )}>
-                    Due {format(new Date(task.dueDate), 'MMM d')}
-                  </span>
-                ) : (
-                  <span>Created {format(new Date(task.createdAt), 'MMM d')}</span>
-                )}
+                <span>Added {format(new Date(task.createdAt), 'MMM d')}</span>
               </div>
             </div>
           </div>

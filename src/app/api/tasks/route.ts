@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     const payload = await verifyAccessToken(token);
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { title, description, priority, dueDate } = await req.json();
+    const { title, description, priority, category } = await req.json();
     if (!title) return NextResponse.json({ error: 'Title is required' }, { status: 400 });
 
     const task = await prisma.task.create({
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
         title,
         description,
         priority: priority || 'MEDIUM',
-        dueDate: dueDate ? new Date(dueDate) : null,
+        category: category || 'PERSONAL',
         userId: payload.userId,
         completed: false,
       },

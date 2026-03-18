@@ -108,7 +108,7 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSaveTask = async (data: { title: string; description: string }) => {
+  const handleSaveTask = async (data: { title: string; description: string; priority: string; category: string }) => {
     const tempId = editingTask ? editingTask.id : 'temp-' + Date.now();
     const originalTasks = [...tasks];
     
@@ -149,8 +149,6 @@ export default function DashboardPage() {
       const newIndex = items.findIndex((item) => item.id === over.id);
       return arrayMove(items, oldIndex, newIndex);
     });
-    
-    // In a real app, we would sync the new order to the backend here.
   };
 
   const pendingTasks = useMemo(() => tasks.filter(t => !t.completed), [tasks]);
@@ -222,7 +220,6 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-            {/* Pending Column */}
             <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
               <div className="flex items-center justify-between mb-6 px-2">
                 <div className="flex items-center gap-2">
@@ -267,7 +264,6 @@ export default function DashboardPage() {
               </DndContext>
             </div>
 
-            {/* Completed Column */}
             <div className="bg-muted/30 p-4 rounded-2xl min-h-[500px]">
               <div className="flex items-center justify-between mb-6 px-2">
                 <div className="flex items-center gap-2">
