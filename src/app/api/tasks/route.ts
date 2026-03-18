@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     const task = await prisma.task.create({
       data: {
         title,
-        description,
+        description: description || '',
         priority: priority || 'MEDIUM',
         category: category || 'PERSONAL',
         userId: payload.userId,
