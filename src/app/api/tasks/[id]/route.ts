@@ -32,7 +32,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const payload = await getAuthPayload(req);
     if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { title, description, completed } = await req.json();
+    const { title, description, completed, priority, dueDate } = await req.json();
 
     const existingTask = await prisma.task.findUnique({ where: { id } });
     if (!existingTask) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
@@ -40,7 +40,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
     const task = await prisma.task.update({
       where: { id },
-      data: { title, description, completed },
+      data: { 
+        title, 
+        description, 
+        completed,
+        priority,
+        dueDate: dueDate ? new Date(dueDate) : null
+      },
     });
 
     return NextResponse.json(task);
